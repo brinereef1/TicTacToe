@@ -8,6 +8,8 @@ public class GameManager : NetworkBehaviour
 
     // Notifies other scripts when a board position is clicked.
     public event EventHandler<OnClickedOnPositionEventArgs> onClickedOnGridPosition;
+    public event EventHandler OnGameStarted;
+    public event EventHandler OnTurnChange;
 
     // Stores the coordinates and player symbol for the clicked board position.
     public class OnClickedOnPositionEventArgs : EventArgs
@@ -25,7 +27,8 @@ public class GameManager : NetworkBehaviour
     }
 
     private PlayerType localPlayerType;
-    private PlayerType currentPlayablePlayerType;
+    private NetworkVariable<PlayerType> currentPlayablePlayerType = new NetworkVariable<PlayerType>(PlayerType.None);
+    private NetworkVariable<bool> gameStarted = new NetworkVariable<bool>(false);
 
     private void Awake()
     {
@@ -41,6 +44,8 @@ public class GameManager : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         Debug.Log("Network id : " + NetworkManager.Singleton.LocalClientId);
+        currentPlayablePlayerType.OnValueChanged += CurrentPlayablePlayerType_OnValueChanged;
+        gameStarted.OnValueChanged += GameStarted_OnValueChanged;
         if (NetworkManager.Singleton.LocalClientId == 0)
         {
             localPlayerType = PlayerType.Cross;
@@ -51,17 +56,39 @@ public class GameManager : NetworkBehaviour
 
         if (IsServer)
         {
-            currentPlayablePlayerType = PlayerType.Cross;
+            NetworkManager.Singleton.OnClientConnectedCallback += NetworkManager_OnClientConnectedCallBack;
+            
         }
     }
 
+    private void CurrentPlayablePlayerType_OnValueChanged(PlayerType previousValue, PlayerType newValue)
+    {
+        OnTurnChange?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void GameStarted_OnValueChanged(bool previousValue, bool newValue)
+    {
+        if (newValue)
+        {
+            OnGameStarted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void NetworkManager_OnClientConnectedCallBack(ulong obj)
+    {
+        if (NetworkManager.Singleton.ConnectedClientsList.Count == 2)
+        {
+            currentPlayablePlayerType.Value = PlayerType.Cross;
+            gameStarted.Value = true;
+        }
+    }
     // Sends the clicked coordinates and local player's symbol to every listener.
     [Rpc(SendTo.Server)]
     public void ClickedOnGridPositionRpc(int x, int y, PlayerType playerType)
     {
         Debug.Log("ClickedOnGridPosition: " + x + " " + y);
 
-        if (playerType != currentPlayablePlayerType)
+        if (playerType != currentPlayablePlayerType.Value)
         {
             return;
         }
@@ -73,14 +100,14 @@ public class GameManager : NetworkBehaviour
             playerType = playerType,
         });
 
-        switch(currentPlayablePlayerType)
+        switch(currentPlayablePlayerType.Value)
         {
             default:
             case PlayerType.Cross:
-                currentPlayablePlayerType = PlayerType.Circle;
+                currentPlayablePlayerType.Value = PlayerType.Circle;
                 break;
             case PlayerType.Circle:
-                currentPlayablePlayerType = PlayerType.Cross;
+                currentPlayablePlayerType.Value = PlayerType.Cross;
                 break;
         }
     }
@@ -89,5 +116,15 @@ public class GameManager : NetworkBehaviour
     public PlayerType GetPlayerType()
     {
         return localPlayerType;
+    }
+
+    public PlayerType GetCurrentPlayablePlayerType()
+    {
+        return currentPlayablePlayerType.Value;
+    }
+
+    public bool IsGameStarted()
+    {
+        return gameStarted.Value;
     }
 }

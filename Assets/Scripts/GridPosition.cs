@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Unity.Netcode;
 
 public class GridPosition : MonoBehaviour
 {
@@ -8,6 +9,12 @@ public class GridPosition : MonoBehaviour
 
     void OnMouseDown()
     {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsConnectedClient)
+        {
+            Debug.Log("Start or join a network game before clicking the board.");
+            return;
+        }
+
         Debug.Log("Clicked " + x + " " + y);
         GameManager.Instance.ClickedOnGridPositionRpc(x, y, GameManager.Instance.GetPlayerType());
     }
